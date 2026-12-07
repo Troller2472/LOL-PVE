@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Yordle Gunner — TPS PvE</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #111; font-family: 'Segoe UI', system-ui, sans-serif; color: #fff; user-select: none; }
+  #app canvas { display: block; }
+  .hidden { display: none !important; }
+
+  #crosshair { position: fixed; left: 50%; top: 50%; width: 22px; height: 22px; transform: translate(-50%, -50%); pointer-events: none; }
+  #crosshair::before, #crosshair::after { content: ''; position: absolute; background: #fff; box-shadow: 0 0 3px #000; }
+  #crosshair::before { left: 10px; top: 0; width: 2px; height: 22px; }
+  #crosshair::after { top: 10px; left: 0; height: 2px; width: 22px; }
+  #crosshair.hit::before, #crosshair.hit::after { background: #ff4d4d; }
+
+  #topleft { position: fixed; left: 16px; top: 14px; font-size: 15px; line-height: 1.5; text-shadow: 0 1px 3px #000; }
+  #topleft b { color: #ffd166; }
+  #nextWave { color: #8fe3ff; font-weight: 600; }
+  #banner { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); font-size: 44px; font-weight: 800; letter-spacing: 2px; text-shadow: 0 3px 10px #000; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  #banner.show { opacity: 1; }
+  #animName { position: fixed; right: 16px; top: 14px; font-size: 13px; opacity: .8; text-shadow: 0 1px 3px #000; }
+
+  #bottom { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  #hpwrap { width: 420px; height: 20px; background: #000a; border: 2px solid #0008; border-radius: 4px; position: relative; overflow: hidden; }
+  #hpbar { height: 100%; width: 100%; background: linear-gradient(#5ee06a, #2c9a3a); transition: width .1s; }
+  #hptext { position: absolute; inset: 0; text-align: center; font-size: 13px; font-weight: 700; line-height: 18px; text-shadow: 0 1px 2px #000; }
+  #slots { display: flex; gap: 8px; }
+  .slot { width: 58px; height: 58px; border-radius: 8px; background: #1d2433e6; border: 2px solid #c9a14a; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 11px; text-align: center; padding: 2px; }
+  .slot .key { position: absolute; left: 3px; top: 1px; font-weight: 800; font-size: 12px; color: #ffd166; }
+  .slot .cd { position: absolute; left: 0; bottom: 0; width: 100%; background: #000b; height: 0%; }
+  .slot .cdt { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 800; }
+  .slot.active { border-color: #7cf; box-shadow: 0 0 10px #7cf; }
+
+  #recall { position: fixed; left: 50%; bottom: 168px; transform: translateX(-50%); width: 260px; height: 12px; background: #000a; border: 1px solid #7af; border-radius: 6px; overflow: hidden; }
+  #recall div { height: 100%; width: 0; background: #59b3ff; }
+
+  #hurt { position: fixed; inset: 0; pointer-events: none; box-shadow: inset 0 0 160px #f00; opacity: 0; transition: opacity .25s; }
+
+  .overlay { position: fixed; inset: 0; overflow-y: auto; background: #0b0f1acc; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 14px; text-align: center; padding: 16px 0; }
+  .overlay h1 { margin: 0; font-size: 46px; letter-spacing: 1px; }
+  .overlay .big { font-size: 20px; padding: 12px 28px; border-radius: 8px; background: #c9a14a; color: #1a1a1a; font-weight: 800; cursor: pointer; }
+  .controls { display: grid; grid-template-columns: auto auto; gap: 4px 18px; font-size: 14px; text-align: left; opacity: .9; }
+  .controls b { color: #ffd166; }
+
+  #dmgLayer { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+  .dmg { position: absolute; font-weight: 800; text-shadow: 0 2px 3px #000; transform: translate(-50%, -50%); white-space: nowrap; }
+
+  /* ---- Màn chọn tướng: danh sách trái, preview 3D phải ---- */
+  #start { display: grid; grid-template-columns: 300px 1fr; grid-template-rows: 100%; align-items: stretch; justify-content: stretch; padding: 0; gap: 0; text-align: left; overflow: hidden;
+    background: radial-gradient(ellipse at 62% 58%, #2a3a5c 0%, #121a2c 55%, #070a12 100%); }
+  #champList { display: flex; flex-direction: column; gap: 10px; padding: 22px 16px; background: linear-gradient(90deg, #070a12f2, #0b1020d9); border-right: 1px solid #c9a14a44; min-height: 0; }
+  .selTitle { font-size: 13px; letter-spacing: 4px; color: #c9a14a; font-weight: 700; }
+  .selSub { font-size: 12px; opacity: .6; margin-top: -6px; }
+  #champCards { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; flex: 1; min-height: 0; padding-right: 4px; }
+  .card { --acc: #c9a14a; display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 8px; cursor: pointer; background: #ffffff08; border: 1px solid transparent; transition: background .12s, border-color .12s, transform .12s; }
+  .card:hover { background: #ffffff12; transform: translateX(3px); }
+  .card.sel { background: linear-gradient(90deg, #c9a14a33, #c9a14a08); border-color: #c9a14a; }
+  .card .mono { width: 46px; height: 46px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 20px; font-weight: 800;
+    background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--acc) 70%, #fff), color-mix(in srgb, var(--acc) 45%, #000)); border: 2px solid #c9a14a; color: #fff; text-shadow: 0 1px 3px #000; }
+  .card.sel .mono { box-shadow: 0 0 12px var(--acc); }
+  .card .cname { font-size: 17px; font-weight: 700; }
+  .card.sel .cname { color: #ffd166; }
+  .card .crole { font-size: 12px; opacity: .6; }
+  .card .now { margin-left: auto; font-size: 11px; color: #7cf; }
+  #ctrlToggle { font-size: 13px; opacity: .75; cursor: pointer; padding: 6px 0; border-top: 1px solid #ffffff1a; }
+  #ctrlToggle:hover { opacity: 1; color: #ffd166; }
+  #start .controls { font-size: 12px; gap: 3px 12px; }
+  /* ---- Cài đặt (âm thanh) ---- */
+  #setBtn { font-size: 13px; opacity: .75; cursor: pointer; padding: 6px 0; border-top: 1px solid #ffffff1a; }
+  #setBtn:hover { opacity: 1; color: #ffd166; }
+  #settings { position: fixed; inset: 0; background: #05070ecc; display: grid; place-items: center; z-index: 30; }
+  #settings .box { width: 340px; padding: 18px 20px; border-radius: 10px; background: #0d1326; border: 1px solid #c9a14a88; display: flex; flex-direction: column; gap: 12px; }
+  #settings h2 { margin: 0; font-size: 18px; color: #ffd166; letter-spacing: 1px; }
+  #settings .row { display: grid; grid-template-columns: 90px 1fr 38px; align-items: center; gap: 10px; font-size: 14px; }
+  #settings .row input[type=range] { width: 100%; accent-color: #c9a14a; }
+  #settings .row b { text-align: right; font-weight: 600; color: #ddd; }
+  #settings label.chk { display: flex; gap: 8px; align-items: center; font-size: 14px; cursor: pointer; }
+  /* ---- Chơi chung (sảnh) ---- */
+  #mpBox { display: flex; flex-direction: column; gap: 7px; padding-top: 8px; border-top: 1px solid #ffffff1a; font-size: 13px; }
+  #mpCount { letter-spacing: 1px; color: #7cf; margin-left: 4px; }
+  #mpJoin { display: flex; gap: 6px; }
+  #mpName { flex: 1; min-width: 0; padding: 6px 8px; border-radius: 6px; border: 1px solid #c9a14a66; background: #0b1020; color: #fff; font: inherit; }
+  .mpb { flex: none; padding: 6px 10px; border-radius: 6px; background: #c9a14a; color: #1a1a1a; font-weight: 800; cursor: pointer; text-align: center; }
+  .mpb:hover { filter: brightness(1.12); }
+  .mpb.alt { background: #ffffff14; color: #ddd; font-weight: 600; }
+  .mpb.busy { filter: grayscale(.6); pointer-events: none; }
+  #mpList { display: flex; flex-direction: column; gap: 3px; margin-bottom: 4px; }
+  .mpp { display: flex; justify-content: space-between; gap: 8px; padding: 4px 8px; border-radius: 5px; background: #ffffff08; }
+  .mpp.me { background: #c9a14a22; }
+  .mpp b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mpp span { opacity: .65; flex: none; }
+  .mprow { display: flex; align-items: center; gap: 8px; }
+  .mprow span { opacity: .7; }
+  #mapSel { flex: 1; padding: 4px 6px; border-radius: 6px; background: #0b1020; color: #fff; border: 1px solid #c9a14a66; font: inherit; }
+  #mapSel:disabled { opacity: .55; }
+  #mpNote { font-size: 12px; color: #f9a; min-height: 0; }
+  #mpNote:empty { display: none; }
+
+  #champView { position: relative; min-width: 0; min-height: 0; }
+  #previewCv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+  #previewCv:active { cursor: grabbing; }
+  #pvLoading { position: absolute; left: calc((100% - 388px) / 2); top: 50%; transform: translate(-50%, -50%); font-size: 15px; opacity: .7; pointer-events: none; }
+  #pvHint { position: absolute; left: calc((100% - 388px) / 2); bottom: 18px; transform: translateX(-50%); font-size: 12px; opacity: .45; pointer-events: none; }
+  #champInfo { position: absolute; right: 28px; top: 50%; transform: translateY(-50%); width: 360px; max-height: calc(100% - 40px); overflow-y: auto;
+    display: flex; flex-direction: column; gap: 12px; padding: 22px; border-radius: 12px; background: #0b1020cc; border: 1px solid #c9a14a55; backdrop-filter: blur(6px); }
+  #ciRole { font-size: 12px; letter-spacing: 3px; color: #c9a14a; text-transform: uppercase; }
+  #ciName { margin: -6px 0 0; font-size: 40px; line-height: 1.1; color: #ffd166; text-shadow: 0 2px 12px #000; }
+  #ciSkills { display: flex; flex-direction: column; gap: 6px; }
+  .sk { display: flex; gap: 10px; align-items: flex-start; padding: 7px 8px; border-radius: 6px; background: #ffffff08; cursor: pointer; font-size: 13px; line-height: 1.45; }
+  .sk:hover { background: #ffffff14; }
+  .sk.playing { background: #c9a14a2a; }
+  .sk .k { flex: none; min-width: 44px; padding: 3px 0; text-align: center; border-radius: 4px; border: 1px solid #c9a14a; color: #ffd166; font-weight: 800; font-size: 12px; }
+  .skHint { font-size: 11px; opacity: .45; margin-top: -4px; }
+  #startBtn { margin-top: 4px; text-align: center; font-size: 20px; letter-spacing: 2px; padding: 14px; border-radius: 8px; cursor: pointer; font-weight: 800; color: #1a1a1a;
+    background: linear-gradient(#ffd98a, #c9a14a); box-shadow: 0 4px 18px #c9a14a55; transition: filter .12s, transform .12s; }
+  #startBtn:hover { filter: brightness(1.12); transform: translateY(-1px); }
+  #startBtn.busy { filter: grayscale(.6); pointer-events: none; }
+  #startNote { font-size: 11px; opacity: .5; text-align: center; margin-top: -4px; }
+  @media (max-width: 1100px) {
+    #start { grid-template-columns: 220px 1fr; }
+    #champInfo { width: 280px; right: 14px; padding: 16px; }
+    #ciName { font-size: 30px; }
+    #pvLoading, #pvHint { left: calc((100% - 294px) / 2); }
+  }
+  /* ---- Cấp / exp / vàng / trang bị trên HUD ---- */
+  #hprow { display: flex; align-items: center; gap: 8px; }
+  #lvl { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 35% 30%, #3a4a6e, #121a2c); border: 2px solid #c9a14a; font-weight: 800; font-size: 16px; color: #ffd166; text-shadow: 0 1px 2px #000; }
+  #lvl.up { animation: lvlUp .8s ease-out; }
+  @keyframes lvlUp { 0% { transform: scale(1.6); box-shadow: 0 0 30px #ffd166; } 100% { transform: scale(1); box-shadow: none; } }
+  #shieldbar { position: absolute; top: 0; height: 100%; left: 0; width: 0; background: #e8eef8; opacity: .85; }
+  #xpwrap { width: 420px; height: 5px; margin-top: 3px; background: #000a; border-radius: 3px; overflow: hidden; }
+  #xpbar { height: 100%; width: 0; background: linear-gradient(90deg, #7a5cff, #c58cff); transition: width .2s; }
+  #slotRow { display: flex; align-items: flex-end; gap: 14px; }
+  /* icon lõi: 2 hàng, thêm cột mới về bên trái */
+  #augIcons { display: grid; grid-template-rows: repeat(2, 28px); grid-auto-flow: column; grid-auto-columns: 28px; gap: 3px; min-width: 59px; direction: rtl; }
+  #augIcons img { width: 28px; height: 28px; border-radius: 5px; border: 1px solid var(--tc, #888); background: #000; }
+  #invBox { display: flex; flex-direction: column; gap: 4px; }
+  #invHud { display: grid; grid-template-columns: repeat(3, 30px); gap: 3px; }
+  #invHud div { width: 30px; height: 30px; border-radius: 4px; background: #1d2433cc; border: 1px solid #c9a14a66; overflow: hidden; }
+  #invHud img { width: 100%; height: 100%; display: block; }
+  #goldHud { font-size: 13px; color: #ffd166; text-shadow: 0 1px 2px #000; white-space: nowrap; }
+  #goldHud .hk { color: #fff; opacity: .55; font-size: 11px; }
+  .coin { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff3b0, #d79a1c); margin-right: 4px; vertical-align: -1px; }
+  .aimg { position: relative; }
+
+  /* ---- Chọn lõi ---- */
+  #augPick { position: fixed; inset: 0; background: radial-gradient(ellipse at center, #10182ccc, #05070ef2); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; z-index: 20; }
+  .apTitle { font-size: 34px; font-weight: 800; letter-spacing: 1px; text-shadow: 0 2px 12px #000; }
+  .apSub { font-size: 14px; opacity: .7; margin-top: -8px; }
+  #apCards { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; padding: 0 16px; }
+  .ac { --tc: #c8d4e0; width: 230px; min-height: 300px; padding: 20px 16px; border-radius: 14px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--tc) 18%, #0c1222), #0b0f1a); border: 2px solid color-mix(in srgb, var(--tc) 60%, transparent); box-shadow: 0 0 24px color-mix(in srgb, var(--tc) 25%, transparent);
+    transition: transform .12s, box-shadow .12s; animation: acIn .35s ease-out backwards; }
+  .ac:nth-child(2) { animation-delay: .07s; } .ac:nth-child(3) { animation-delay: .14s; }
+  @keyframes acIn { from { opacity: 0; transform: translateY(24px) scale(.95); } }
+  .ac:hover { transform: translateY(-6px); box-shadow: 0 0 40px color-mix(in srgb, var(--tc) 55%, transparent); }
+  .ac img { width: 84px; height: 84px; border-radius: 12px; border: 2px solid var(--tc); background: #000; }
+  .ac .t { font-size: 11px; letter-spacing: 3px; color: var(--tc); text-transform: uppercase; }
+  .ac .n { font-size: 20px; font-weight: 800; color: #fff; }
+  .ac .d { font-size: 13px; line-height: 1.5; opacity: .85; }
+  #apReroll { font-size: 14px; padding: 8px 18px; border-radius: 20px; border: 1px solid #ffffff44; cursor: pointer; opacity: .85; }
+  #apReroll:hover { background: #ffffff14; opacity: 1; }
+  #apReroll.off { opacity: .3; pointer-events: none; }
+
+  /* ---- Shop ---- */
+  #shop { position: fixed; inset: 0; background: #05070ecc; display: grid; place-items: center; z-index: 20; }
+  #shopBox { width: min(1140px, 97vw); height: min(620px, 92vh); display: flex; flex-direction: column; background: #0b1020f4; border: 1px solid #c9a14a88; border-radius: 12px; overflow: hidden; }
+  #shopHead { display: flex; align-items: center; gap: 16px; padding: 12px 16px; border-bottom: 1px solid #c9a14a44; font-size: 16px; color: #ffd166; letter-spacing: 2px; }
+  #shopGold { margin-left: auto; font-size: 18px; font-weight: 800; letter-spacing: 0; }
+  #shopClose { cursor: pointer; font-size: 18px; color: #fff; opacity: .6; padding: 0 4px; }
+  #shopClose:hover { opacity: 1; }
+  #shopBody { flex: 1; display: grid; grid-template-columns: 240px 1fr 290px; min-height: 0; }
+  /* cột chỉ số nhân vật (bên trái shop) */
+  #shopStats { border-right: 1px solid #ffffff14; padding: 12px 14px; overflow-y: auto; font-size: 13px; }
+  #shopStats h4 { margin: 0 0 8px; font-size: 12px; letter-spacing: 2px; color: #c9a14a; font-weight: 700; }
+  #shopStats .row { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid #ffffff0a; }
+  #shopStats .row span:first-child { opacity: .7; }
+  #shopStats .row b { font-weight: 700; white-space: nowrap; }
+  #shopStats .up { color: #7dff8a; } #shopStats .down { color: #ff7a7a; }
+  b.num { color: #ffd166; font-weight: 700; }
+  #shopStats .skl p { margin: 0 0 6px; font-size: 12px; line-height: 1.45; opacity: .92; }
+  #shopStats .skl .k { display: inline-block; min-width: 38px; margin-right: 6px; padding: 0 4px; text-align: center; border: 1px solid #c9a14a; border-radius: 3px; color: #ffd166; font-size: 11px; font-weight: 800; }
+  #shopStats .aug { display: flex; gap: 8px; padding: 6px 0; border-bottom: 1px solid #ffffff0a; }
+  #shopStats .aug img { width: 32px; height: 32px; border-radius: 6px; border: 1px solid var(--tc); flex: none; background: #000; }
+  #shopStats .aug b { color: var(--tc); font-size: 13px; }
+  #shopStats .aug span { margin-left: 6px; font-size: 10px; opacity: .55; }
+  #shopStats .aug p { margin: 2px 0 0; font-size: 11px; line-height: 1.35; opacity: .75; }
+  #shopStats .hint { font-size: 11px; opacity: .5; margin-top: 8px; line-height: 1.4; }
+  #shopList { overflow-y: auto; padding: 10px 14px; }
+  #shopList h4 { margin: 8px 0 6px; font-size: 12px; letter-spacing: 2px; color: #c9a14a; font-weight: 700; }
+  .sgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; }
+  .si { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px 2px; border-radius: 6px; cursor: pointer; border: 1px solid transparent; }
+  .si:hover { background: #ffffff10; }
+  .si.sel { border-color: #c9a14a; background: #c9a14a1a; }
+  .si img { width: 44px; height: 44px; border-radius: 4px; border: 1px solid #ffffff22; }
+  .si .p { font-size: 12px; color: #ffd166; }
+  .si.no img { filter: grayscale(.8) brightness(.6); }
+  .si.no .p { color: #ff7070; }
+  .si.own img { box-shadow: 0 0 0 2px #7cf; }
+  #shopDetail { border-left: 1px solid #ffffff14; padding: 16px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
+  #shopDetail .top { display: flex; gap: 12px; align-items: center; }
+  #shopDetail .top img { width: 56px; height: 56px; border-radius: 6px; border: 1px solid #c9a14a; }
+  #shopDetail .nm { font-size: 18px; font-weight: 800; }
+  #shopDetail .pr { color: #ffd166; font-size: 14px; }
+  #shopDetail .stats { font-size: 13px; line-height: 1.6; color: #9fe0a0; }
+  #shopDetail .pas { font-size: 13px; line-height: 1.5; opacity: .85; }
+  #shopDetail .from { display: flex; gap: 6px; align-items: center; font-size: 12px; opacity: .8; }
+  #shopDetail .from img { width: 28px; height: 28px; border-radius: 3px; }
+  #shopDetail .from img.have { box-shadow: 0 0 0 2px #7cf; }
+  .sbtn { margin-top: auto; text-align: center; padding: 12px; border-radius: 8px; font-weight: 800; font-size: 16px; cursor: pointer; color: #1a1a1a; background: linear-gradient(#ffd98a, #c9a14a); }
+  .sbtn.sell { background: linear-gradient(#ff9a8a, #c95a4a); }
+  .sbtn.off { filter: grayscale(1); opacity: .5; pointer-events: none; }
+  .sbtn.upg { background: linear-gradient(#9fe8ff, #4a9ec9); }
+  .sbtns { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
+  .sbtns .sbtn { margin-top: 0; }
+  #shopAug { margin-top: 0; padding: 8px 14px; font-size: 13px; white-space: nowrap; }
+  .stars { color: #ffd166; letter-spacing: 1px; }
+  .ilv { position: absolute; left: 0; right: 0; bottom: 0; font-size: 9px; line-height: 10px; text-align: center; color: #ffd166; background: #000a; font-style: normal; pointer-events: none; }
+  #shopSlots div, #invHud div { position: relative; }
+  .smsg { font-size: 12px; color: #ff8a8a; text-align: center; min-height: 16px; }
+  #shopInv { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-top: 1px solid #c9a14a44; font-size: 13px; }
+  #shopSlots { display: flex; gap: 6px; }
+  #shopSlots div { width: 44px; height: 44px; border-radius: 5px; background: #1d2433; border: 1px solid #ffffff22; cursor: pointer; overflow: hidden; }
+  #shopSlots div.sel { border-color: #ff8a7a; }
+  #shopSlots img { width: 100%; height: 100%; display: block; }
+  #shopInv .note { margin-left: auto; font-size: 11px; opacity: .5; }
+
+  #passive { position: fixed; left: 50%; bottom: 140px; transform: translateX(-50%); font-size: 14px; font-weight: 700; color: #ff8ae0; text-shadow: 0 1px 3px #000; }
+  #animPanel { position: fixed; right: 12px; top: 40px; bottom: 12px; width: 250px; background: #0d1220ee; border: 1px solid #c9a14a88; border-radius: 8px; padding: 8px; overflow-y: auto; font-size: 13px; }
+  #animPanel h3 { margin: 4px 0 8px; font-size: 14px; color: #ffd166; }
+  #animPanel button { display: block; width: 100%; text-align: left; margin: 2px 0; padding: 5px 8px; background: #1d2433; color: #fff; border: 1px solid #333; border-radius: 4px; cursor: pointer; font-size: 12px; }
+  #animPanel button:hover { background: #2c3a55; }
+  #animPanel button span { float: right; opacity: .6; }
+</style>
+<script type="importmap">
+{ "imports": {
+    "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="app"></div>
+<div id="dmgLayer"></div>
+<div id="hurt"></div>
+
+<div id="hud" class="hidden">
+  <div id="crosshair"></div>
+  <div id="topleft">Đợt: <b id="wave">0</b> &nbsp; Quái còn: <b id="alive">0</b><br />Hạ gục: <b id="kills">0</b> &nbsp; Điểm: <b id="score">0</b><br /><span id="nextWave" class="hidden"></span></div>
+  <div id="animName"></div>
+  <div id="banner"></div>
+  <div id="recall" class="hidden"><div></div></div>
+  <div id="passive" class="hidden"></div>
+  <div id="bottom">
+    <div id="hprow">
+      <div id="lvl" title="Cấp"><span id="lvlNum">1</span></div>
+      <div>
+        <div id="hpwrap"><div id="hpbar"></div><div id="shieldbar"></div><div id="hptext"></div></div>
+        <div id="xpwrap"><div id="xpbar"></div></div>
+      </div>
+    </div>
+    <div id="slotRow">
+    <div id="augIcons"></div>
+    <div id="slots">
+      <div class="slot" data-k="q"><span class="key">Q</span><span class="lbl">Bắn<br />nhanh</span><div class="cd"></div><div class="cdt"></div></div>
+      <div class="slot" data-k="e"><span class="key">E</span><span class="lbl">Bom<br />dính</span><div class="cd"></div><div class="cdt"></div></div>
+      <div class="slot" data-k="jump"><span class="key">␣</span><span class="lbl">Nhảy<br />pháo</span><div class="cd"></div><div class="cdt"></div></div>
+      <div class="slot" data-k="r"><span class="key">R</span><span class="lbl">Đạn<br />đẩy lùi</span><div class="cd"></div><div class="cdt"></div></div>
+      <div class="slot" data-k="b"><span class="key">B</span><span class="lbl">Về<br />hồi máu</span><div class="cd"></div><div class="cdt"></div></div>
+    </div>
+    <div id="invBox">
+      <div id="invHud"></div>
+      <div id="goldHud"><span class="coin"></span><b id="goldNum">0</b> <span class="hk">P: Cửa hàng</span></div>
+    </div>
+    </div>
+  </div>
+</div>
+
+<!-- Chọn Lõi Công Nghệ khi lên cấp 5 / 10 / 15 / 20 -->
+<div id="augPick" class="hidden">
+  <div class="apTitle" id="apTitle">Chọn Lõi Công Nghệ</div>
+  <div class="apSub" id="apSub"></div>
+  <div id="apCards"></div>
+  <div id="apReroll">↻ Đổi lõi (<span id="apRerollN">1</span>)</div>
+</div>
+
+<!-- Cửa hàng (phím P) -->
+<div id="shop" class="hidden">
+  <div id="shopBox">
+    <div id="shopHead"><b>CỬA HÀNG</b><span id="shopGold"></span><span id="shopClose">✕</span></div>
+    <div id="shopBody">
+      <div id="shopStats"></div>
+      <div id="shopList"></div>
+      <div id="shopDetail"></div>
+    </div>
+    <div id="shopInv"><span class="lbl">Trang bị:</span><div id="shopSlots"></div><div id="shopAug" class="sbtn upg"></div><span class="note">Bấm trang bị đang có để nâng cấp / bán · P / Esc đóng</span></div>
+  </div>
+</div>
+
+<div id="animPanel" class="hidden"><h3 id="animTitle">Animation (Tab đóng)</h3><div id="animList"></div></div>
+
+<div id="loading" class="overlay"><h1>Đang tải model…</h1><div id="loadpct">0%</div></div>
+
+<div id="settings" class="hidden"><div class="box">
+  <h2>CÀI ĐẶT</h2>
+  <div class="row"><span>Tổng</span><input type="range" id="volMaster" min="0" max="100"><b id="volMasterV"></b></div>
+  <div class="row"><span>Hiệu ứng</span><input type="range" id="volSfx" min="0" max="100"><b id="volSfxV"></b></div>
+  <div class="row"><span>Lồng tiếng</span><input type="range" id="volVo" min="0" max="100"><b id="volVoV"></b></div>
+  <label class="chk"><input type="checkbox" id="volMute"> Tắt âm thanh (phím M)</label>
+  <div id="setClose" class="mpb">Đóng</div>
+</div></div>
+
+<div id="start" class="overlay hidden">
+  <aside id="champList">
+    <div class="selTitle">CHỌN TƯỚNG</div>
+    <div class="selSub">Sống sót qua các đợt quái. Góc nhìn thứ 3.</div>
+    <div id="champCards"></div>
+    <div id="mpBox">
+      <div class="selTitle">CHƠI CHUNG <span id="mpCount"></span></div>
+      <div id="mpJoin"><input id="mpName" maxlength="16" placeholder="Tên của bạn" autocomplete="off"><div id="mpBtn" class="mpb">Vào phòng</div></div>
+      <div id="mpRoom" class="hidden"><div id="mpList"></div><div id="mpLeave" class="mpb alt">Rời phòng</div></div>
+      <div class="mprow"><span>Map</span><select id="mapSel"></select></div>
+      <div id="mpNote"></div>
+    </div>
+    <div id="setBtn">⚙ Cài đặt</div>
+    <div id="ctrlToggle">▸ Điều khiển</div>
+  <div class="controls hidden">
+    <b>WASD</b><span>Di chuyển &nbsp;·&nbsp; <b>Shift</b> chạy nhanh &nbsp;·&nbsp; <b>C</b> đi chậm</span>
+    <b>Chuột</b><span>Ngắm (không khóa được chuột thì giữ chuột phải để xoay)</span>
+    <b>Chuột trái</b><span>Giữ để bắn</span>
+    <b>Lăn chuột</b><span>Zoom gần / xa</span>
+    <b>M</b><span>Bật / tắt âm thanh</span>
+    <b>B</b><span>Về nhà — đứng yên 8s để hồi đầy máu</span>
+    <b>1 2 3 4</b><span>Nhảy múa / Cười / Khiêu khích / Đùa</span>
+    <b>Enter</b><span>Hồi sinh khi gục</span>
+    <b>P</b><span>Cửa hàng — mua trang bị bằng vàng hạ quái</span>
+    <b>Cấp 5·10·15·20</b><span>Chọn Lõi Công Nghệ (Bạc · Vàng · Kim Cương)</span>
+  </div>
+  </aside>
+  <section id="champView">
+    <canvas id="previewCv"></canvas>
+    <div id="pvLoading" class="hidden">Đang tải model…</div>
+    <div id="pvHint">Kéo chuột để xoay</div>
+    <div id="champInfo">
+      <div id="ciRole"></div>
+      <h1 id="ciName"></h1>
+      <div id="ciSkills"></div>
+      <div class="skHint">Bấm vào kỹ năng để xem animation</div>
+      <div id="startBtn">BẮT ĐẦU</div>
+      <div id="startNote">↑ ↓ chọn tướng · Enter bắt đầu</div>
+    </div>
+  </section>
+</div>
+
+<div id="dead" class="overlay hidden" style="background:#300a0acc"><h1>Bạn đã gục!</h1><div class="big" id="respawnBtn">Enter — Hồi sinh</div></div>
+
+<script type="module" src="game.js"></script>
+</body>
+</html>
