@@ -593,6 +593,59 @@ CHAMPS.galio = {
   },
 };
 
+CHAMPS.heimerdinger = {
+  name: 'Heimerdinger',
+  model: 'assets/heimerdinger.glb',
+  headHeight: 1.25, // yordle đầu to, thấp hơn tướng người
+  yawOffset: 0,
+  muzzle: ['Buffbone_Glb_Weapon_1', 'R_Weapon', 'R_Hand'],
+  // anim đánh có khung đầu giật mạnh (R_Shoulder ~65°); cắt phần thu tay về idle
+  clipTrim: {
+    Attack1: [1, 34], Attack2: [1, 34], Crit: [1, 38],
+    'Heimerdinger_Base_Spell1.anm': [0, 20], 'Heimerdinger_Base_Spell2.anm': [0, 18], 'Spell3_Base': [0, 28],
+    Run: [0, 23], Run_Fast: [0, 23],
+  },
+  sfx: {
+    base: 'assets/sfx/heimerdinger/',
+    sounds: {},
+    synth: {
+      shot: 'cannon', critShot: 'bigCannon', hit: 'impact',
+      qCast: 'powerUp', deploy: 'stick', turretShot: 'cannon',
+      charge: 'powerUp', chargeShot: 'bigCannon',
+      eCast: 'toss', eBoom: 'explosion', rocket: 'whoosh', rocketHit: 'impact',
+      rCast: 'powerUp', rBoom: 'bigCannon', death: 'explosion',
+    },
+  },
+  slots: { q: 'Trụ<br>súng', e: 'Lựu<br>đạn', jump: 'Tên<br>lửa', r: 'Turret<br>tối thượng' },
+  help: {
+    atk: (c, f) => `Bắn đạn năng lượng ${f.a(c.attack.damage)} sát thương.`,
+    q: (c, f) => `Đặt trụ H-28G (tối đa ${c.q.max}): bắn ${f.s(c.q.damage)} sát thương mỗi ${c.q.rate}s trong ${c.q.atkRange}m, sống ${c.q.life}s. Cứ ${c.q.charge}s tụ lực bắn tia xuyên mọi mục tiêu, sát thương ×${c.q.chargeMult}. ${f.cd('q')}`,
+    e: (c, f) => `Lựu đạn điện: nổ ${c.e.radius}m, ${f.s(c.e.damage)} sát thương, làm chậm ${c.e.slow}s và tê liệt ${c.e.stun}s. ${f.cd('e')}`,
+    jump: (c, f) => `Loạt ${c.jump.count} tên lửa hình quạt, mỗi quả ${f.s(c.jump.damage)} sát thương. ${f.cd('jump')}`,
+    r: (c, f) => `Turret tối thượng (tối đa ${c.r.max}): bắn ${f.s(c.r.damage)} sát thương mỗi ${c.r.rate}s trong ${c.r.atkRange}m, sống ${c.r.life}s. Cứ ${c.r.charge}s tụ lực bắn tia xuyên mọi mục tiêu, sát thương ×${c.r.chargeMult}. ${f.cd('r')}`,
+  },
+  cfg: {
+    camera: { dist: 4.3, height: 1.9, side: 0.85 },
+    player: { hp: 340, speed: 6.6, sprint: 9.6, slow: 3, regen: 5, radius: 0.45, height: 1.9 },
+    attack: { rate: 1.4, damage: 17, critChance: 0.15, projSpeed: 58, range: 50, color: 0x7fe3ff, holdPose: true },
+    q: { cd: 9, placeRange: 16, damage: 26, rate: 1.0, atkRange: 11, life: 32, max: 3, color: 0x7fe3ff, charge: 4.5, chargeMult: 2, chargeRange: 44 },
+    e: { cd: 12, placeRange: 14, radius: 3.2, damage: 65, slow: 2, stun: 0.9, delay: 0.45 },
+    jump: { cd: 11, count: 5, damage: 24, speed: 64, range: 34, side: 2.6, color: 0xffb347 },
+    r: { cd: 42, placeRange: 18, damage: 55, rate: 0.8, atkRange: 12, life: 28, max: 1, color: 0xffb347, charge: 3.5, chargeMult: 2, chargeRange: 50 },
+  },
+  anim: {
+    idle: 'Idle1_Base', idleAlt: 'Heimerdinger_Base_Idle4.anm', idleIn: 'Idle_In1',
+    run: 'Run', runFast: 'Run_Fast', runHaste: 'Heimerdinger_Base_Run_Haste1.anm', runSlow: 'Run_Swag',
+    attacks: ['Attack1', 'Attack2'], crit: 'Crit',
+    q: 'Heimerdinger_Base_Spell1.anm', e: 'Spell3_Base', jump: 'Heimerdinger_Base_Spell2.anm',
+    rIn: 'Spell4_In', r: 'Spell4_Loop', rEnd: 'Spell4_Winddown',
+    death: 'Death_Base', respawn: 'Heimerdinger_Base_Respawn.anm', recall: 'Heimerdinger_Base_Recall.anm', recallEnd: 'Spell4_Winddown',
+    stunned: 'Idle1_Base', knockIn: null, knock: null,
+    danceIn: 'Dance_Windup', dance: 'Dance_Loop',
+    laugh: 'Heimerdinger_Base_Laugh.anm', taunt: 'Taunt_Base', joke: 'Heimerdinger_Base_Joke.anm',
+  },
+};
+
 let CHAMP = null; // tướng đang chơi
 const ANIM = {};
 
@@ -1806,6 +1859,29 @@ renderer.domElement.addEventListener('click', () => { if (started && !locked && 
 //  Player (model + animation layers)
 // =====================================================================
 const loader = new GLTFLoader();
+// Trụ của Heimerdinger: tải sẵn 1 lần, mỗi trụ nhân bản bằng SkeletonUtils
+const HEIM = { base: null, clips: {}, scale: 1, lift: 0, offX: 0, offZ: 0, p: null };
+function loadHeimAssets() {
+  if (HEIM.p) return HEIM.p;
+  HEIM.p = loader.loadAsync('assets/heimerdinger_turret.glb').then((g) => {
+    const base = g.scene;
+    base.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(base);
+    const size = new THREE.Vector3(), ctr = new THREE.Vector3();
+    box.getSize(size); box.getCenter(ctr);
+    HEIM.base = base;
+    HEIM.clips = Object.fromEntries(g.animations.map((c) => [c.name, c]));
+    HEIM.scale = 1.8 / Math.max(0.01, size.y);
+    HEIM.lift = -box.min.y * HEIM.scale;
+    HEIM.offX = -ctr.x * HEIM.scale;
+    HEIM.offZ = -ctr.z * HEIM.scale;
+  }).catch((err) => {
+    console.warn('Không tải được trụ Heimerdinger', err);
+    HEIM.p = null;
+  });
+  return HEIM.p;
+}
+loadHeimAssets();
 const playerObj = new THREE.Group();
 scene.add(playerObj);
 let LOWER_SET = new Set();
@@ -1921,7 +1997,7 @@ async function loadChampion(id) {
   $('animTitle').textContent = `${ch.name}: ${animList.length} animation (Tab đóng)`;
   P.hp = CFG.player.hp;
   $('loadpct').textContent = 'Âm thanh + quái…';
-  await Promise.all([loadSfx(ch.sfx), creepsReady]);
+  await Promise.all([loadSfx(ch.sfx), creepsReady, id === 'heimerdinger' ? loadHeimAssets() : null]);
   $('loading').classList.add('hidden');
   $('hud').classList.remove('hidden');
   lock(ANIM.idleIn);
@@ -2081,6 +2157,9 @@ const TRAIL = {
   buster: { every: 0.18, size: 1.6, life: [0.25, 0.5], star: true, smoke: true },
   blind: { every: 0.25, size: 1.2, life: [0.25, 0.45], star: true },
   orb: { every: 0.3, size: 1.4, life: [0.2, 0.4], smoke: true },
+  hbolt: { every: 0.24, size: 1.25, life: [0.1, 0.22] },                          // đạn trụ H-28G
+  hbeam: { every: 0.06, size: 2.6, life: [0.2, 0.4], star: true, smoke: true },     // tia tụ lực của trụ H-28G
+  hrocket: { every: 0.15, size: 1.5, life: [0.2, 0.4], star: true, smoke: true },  // tên lửa của Heimerdinger
   tornado: { every: 0.5, dust: true },
 };
 function projTrail(pr, d) {
@@ -3335,6 +3414,287 @@ function updateGalio(dt) {
   if (P.galPT <= 0 && P.state !== 'dead' && Math.random() < dt * 20) emit(muzzleWorld(), { n: 1, color: 0x7fd8ff, color2: 0xffffff, speed: 0.8, up: 1, life: [0.2, 0.4], size: 0.35 });
 }
 
+// =====================================================================
+//  Heimerdinger: trụ H-28G, lựu đạn điện, tên lửa, turret tối thượng
+// =====================================================================
+const heimTurrets = [];
+let heimN = 0;
+
+function heimCast(name, speed = 1) {
+  if (!moving()) { P.yaw = aimYaw(); lower.play(name, { loop: false, speed, restart: true, fade: 0.06 }); }
+  upper.play(name, { loop: false, speed, restart: true, fade: 0.06 });
+  P.upperT = dur(name) / speed;
+  P.aimT = 0.6;
+  P.anim = name;
+}
+
+function makeHeimTurret(pos, apex, local, id, owner = null) {
+  if (!HEIM.base) return null;
+  const obj = new THREE.Group();
+  const mdl = SkeletonUtils.clone(HEIM.base);
+  const k = apex ? 1.35 : 1;
+  mdl.scale.setScalar(HEIM.scale * k);
+  mdl.position.set(HEIM.offX * k, HEIM.lift * k, HEIM.offZ * k);
+  mdl.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+  obj.add(mdl);
+  obj.position.set(pos.x, 0, pos.z);
+  obj.rotation.y = apex ? P.yaw : aimYaw();
+  scene.add(obj);
+  let ring = null;
+  if (apex) { // vòng sáng dưới trụ tối thượng
+    ring = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.55, 40), new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, blending: ADD }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.05;
+    obj.add(ring);
+  }
+  const mixer = new THREE.AnimationMixer(mdl);
+  const acts = {};
+  for (const n in HEIM.clips) acts[n] = mixer.clipAction(HEIM.clips[n]);
+  acts.Idle1?.reset().play();
+  if (acts.Spawn) { // trồi lên rồi mờ dần sang Idle1 (tuỳ chọn — model nào thiếu clip thì thôi)
+    acts.Spawn.reset();
+    acts.Spawn.setLoop(THREE.LoopOnce, 1);
+    acts.Spawn.clampWhenFinished = true;
+    acts.Spawn.play();
+    if (acts.Idle1) acts.Spawn.crossFadeTo(acts.Idle1, Math.min(0.6, acts.Spawn.getClip().duration), false);
+  } else acts.Idle1?.reset().play();
+  const C = apex ? CFG.r : CFG.q;
+  const t = {
+    id, owner, local, apex, obj, pos: obj.position, mixer, acts, ring,
+    life: C.life, atkT: 0.35, atkCd: C.rate, atkRange: C.atkRange, dmg: C.damage,
+    color: C.color, tgt: null, atkBack: 0, dead: false, deadT: 0,
+    chg: C.charge ?? 4, chgMax: C.charge ?? 4, chgMult: C.chargeMult ?? 2, chgRange: C.chargeRange ?? 44,
+    muzzle: mdl.getObjectByName('Buffbone_Glb_Weapon_1'),
+  };
+  heimTurrets.push(t);
+  return t;
+}
+
+function heimTurretDie(t) {
+  if (t.dead) return;
+  t.dead = true;
+  t.deadT = 1.5;
+  t.life = 0;
+  if (t.local) netEv({ k: 'heimtx', id: t.id });
+  for (const k in t.acts) if (k !== 'Death') t.acts[k].stop();
+  const a = t.acts.Death;
+  if (a) { a.reset(); a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; a.play(); }
+  boom(t.pos.clone().setY(0.6), t.apex ? 2.2 : 1.5, t.apex ? 0xffb347 : 0x7fe3ff, { scorch: false });
+  sfx('hit', { pos: t.pos.clone(), vol: 0.55 });
+}
+
+function clearHeimTurrets(ownerPrefix, remoteOnly = false) {
+  for (let i = heimTurrets.length - 1; i >= 0; i--) {
+    const t = heimTurrets[i];
+    if (remoteOnly && t.local) continue;
+    if (ownerPrefix && !(t.owner || '').startsWith(ownerPrefix + ':')) continue;
+    scene.remove(t.obj);
+    t.mixer.stopAllAction();
+    heimTurrets.splice(i, 1);
+  }
+}
+
+function heimPlacePoint(maxRange) {
+  const tgt = aimHit().point.setY(0);
+  const d = tgt.clone().sub(P.pos).setY(0);
+  if (d.length() > maxRange) tgt.copy(P.pos).setY(0).addScaledVector(d.normalize(), maxRange);
+  pushOut(tgt, 0.75);
+  return tgt;
+}
+
+function placeHeimTurret(apex, at = null) {
+  const C = apex ? CFG.r : CFG.q;
+  const tgt = at ? at.clone().setY(0) : heimPlacePoint(C.placeRange);
+  pushOut(tgt, 0.75);
+  const mine = heimTurrets.filter((t) => t.local && t.apex === apex && !t.dead);
+  if (mine.length >= C.max) heimTurretDie(mine[0]); // bỏ trụ cũ nhất
+  const id = ++heimN;
+  const t = makeHeimTurret(tgt, apex, true, id);
+  if (!t) { dmgNumber(P.pos.clone().setY(2.4), 'Trụ đang tải…', '#9fe8ff', 16); return; }
+  netEv({ k: 'heimt', id, p: [r2(tgt.x), r2(tgt.z)], a: apex ? 1 : 0 });
+  const col = apex ? 0xffb347 : 0x7fe3ff;
+  boom(tgt.clone().setY(0.2), apex ? 2.6 : 1.7, col, { scorch: false, smoke: false });
+  shockwave(tgt.clone().setY(0.08), apex ? 4 : 2.6, col, 0.45, { upright: true, from: 0.08 });
+  emit(tgt.clone().setY(0.4), { n: 20, color: col, color2: 0xffffff, speed: 4, up: 3, life: [0.25, 0.55], size: 0.25, drag: 3 });
+  sfx('deploy', { pos: tgt.clone(), vol: 0.75 });
+}
+
+function heimQ() {
+  if (P.cd.q > 0 || P.state !== 'loco') return;
+  P.cd.q = CFG.q.cd;
+  heimCast(ANIM.q, 1.15);
+  sfx('qCast', { vol: 0.5 });
+  after(0.32, () => { if (P.state !== 'dead') placeHeimTurret(false); }); // khung vung tay của Spell1 (~11–13)
+}
+
+function heimGrenadeBoom(tgt) {
+  const E = CFG.e;
+  boom(tgt.clone().setY(0.45), E.radius, 0x9fe8ff, { scorch: false });
+  shockwave(tgt.clone().setY(0.15), E.radius * 1.8, 0x9fe8ff, 0.5);
+  emit(tgt.clone().setY(0.7), { type: 'star', n: 24, color: 0x9fe8ff, color2: 0xffffff, speed: 12, life: [0.2, 0.45], size: 0.3, drag: 2.5 });
+  emit(tgt.clone().setY(0.5), { type: 'smoke', n: 14, color: 0x5f9fd0, speed: 4, up: 1, life: [0.5, 1], size: 0.8, sizeEnd: 2, alpha: 0.4 });
+  sfx('eBoom', { pos: tgt.clone() });
+  for (const e of enemies) {
+    if (e.dying || horizDist(e.pos, tgt) > E.radius + e.def.r) continue;
+    withSrc('skill', () => damageEnemy(e, E.damage, false, 'ĐIỆN '));
+    e.slowT = Math.max(e.slowT, E.slow);
+    if (!e.def.boss && !e.def.vb) e.rootT = Math.max(e.rootT, E.stun); // boss không bị tê liệt
+  }
+}
+
+function heimE() {
+  if (P.cd.e > 0 || P.state !== 'loco') return;
+  P.cd.e = CFG.e.cd;
+  heimCast(ANIM.e, 1.15);
+  sfx('eCast', { vol: 0.6 });
+  const tgt = heimPlacePoint(CFG.e.placeRange);
+  after(0.34, () => { // khung ném của Spell3 (~10–13)
+    if (P.state === 'dead') return;
+    const from = muzzleWorld();
+    const T = CFG.e.delay + Math.min(0.35, from.distanceTo(tgt) * 0.012);
+    const n = 9;
+    for (let i = 0; i <= n; i++) {
+      after((T * i) / n, () => {
+        const k = i / n;
+        const p = from.clone().lerp(tgt, k);
+        p.y += Math.sin(Math.PI * k) * 4.2;
+        glow(p, 0x9fe8ff, 1.05, 0.18);
+        if (i === n) heimGrenadeBoom(tgt);
+      });
+    }
+  });
+}
+
+function heimJump() {
+  if (P.cd.jump > 0 || P.state !== 'loco') return;
+  const J = CFG.jump;
+  P.cd.jump = J.cd;
+  heimCast(ANIM.jump, 1.2);
+  after(0.22, () => { // khung giơ tay của Spell2 (~7–8)
+    if (P.state === 'dead') return;
+    const from = muzzleWorld();
+    // quạt tên lửa: mỗi quả nhắm 1 điểm lệch ngang quanh điểm ngắm (giữ độ tản ổn định ở mọi cự ly)
+    const ctr = aimHit().point.clone();
+    const fwd = ctr.clone().sub(from).setY(0);
+    if (fwd.lengthSq() < 0.01) fwd.set(0, 0, 1);
+    fwd.normalize();
+    const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+    for (let i = 0; i < J.count; i++) {
+      after(i * 0.045, () => {
+        const k = (i - (J.count - 1) / 2) / Math.max(1, (J.count - 1) / 2);
+        const tgt = ctr.clone().addScaledVector(right, k * J.side);
+        const dir = tgt.sub(from).normalize();
+        spawnProj({ owner: 'player', kind: 'hrocket', pos: from.clone(), dir, speed: J.speed, radius: 0.3, dmg: J.damage, color: J.color, range: J.range, label: 'TÊN LỬA ' });
+        flash(from, J.color, 0.5);
+        sfx('rocket', { vol: 0.45, minGap: 0.02 });
+      });
+    }
+  });
+}
+
+function heimR() {
+  if (P.cd.r > 0 || P.state !== 'loco') return;
+  P.cd.r = CFG.r.cd;
+  heimCast(ANIM.rIn, 1);
+  sfx('rCast', { vol: 0.7 });
+  const tgt = heimPlacePoint(CFG.r.placeRange);
+  emit(P.pos.clone().setY(1.1), { n: 24, color: 0xffd27a, color2: 0xffffff, speed: 4, up: 4, life: [0.4, 0.8], size: 0.3, drag: 2 });
+  after(0.45, () => { if (P.state !== 'dead') placeHeimTurret(true, tgt); });
+}
+
+function heimMuzzleWorld(t) {
+  t.obj.updateMatrixWorld(true);
+  return t.muzzle ? t.muzzle.getWorldPosition(new THREE.Vector3()) : t.pos.clone().setY(1.2);
+}
+
+// Tia tụ lực: xuyên mọi mục tiêu trên đường bay, sát thương ×chgMult
+function heimChargeShot(t) {
+  const from = heimMuzzleWorld(t);
+  const tgt = t.tgt;
+  // bắn ngang ở độ cao ngực mục tiêu để tia xuyên qua cả hàng quái phía sau
+  const y = tgt.pos.y + (tgt.def.h ?? 1) * 0.5;
+  const dir = tgt.pos.clone().setY(0).sub(from.clone().setY(0));
+  if (dir.lengthSq() < 1e-6) dir.set(0, 0, 1); else dir.normalize();
+  spawnProj({
+    owner: t.local ? 'player' : 'remote', kind: 'hbeam', pos: from.clone().setY(y), dir,
+    speed: 62, radius: 0.55, dmg: t.local ? t.dmg * t.chgMult : 0,
+    color: t.color, range: t.chgRange, pierce: true, hitSet: new Set(), label: 'TRỤ XUYÊN ',
+  });
+  flash(from, t.color, 0.85);
+  emit(from, { type: 'star', n: 10, color: t.color, color2: 0xffffff, speed: 8, life: [0.15, 0.3], size: 0.3, drag: 3 });
+  shockwave(t.pos.clone().setY(0.1), t.apex ? 3 : 2, t.color, 0.35);
+  sfx('chargeShot', { pos: t.pos.clone(), vol: t.apex ? 0.75 : 0.6 });
+}
+
+function updateHeimTurrets(dt) {
+  for (let i = heimTurrets.length - 1; i >= 0; i--) {
+    const t = heimTurrets[i];
+    t.mixer.update(dt);
+    if (t.ring) t.ring.scale.setScalar(1 + Math.sin(gameTime * 3.2) * 0.08);
+    if (t.dead) {
+      t.deadT -= dt;
+      if (t.deadT <= 0) { scene.remove(t.obj); t.mixer.stopAllAction(); heimTurrets.splice(i, 1); }
+      continue;
+    }
+    if ((t.life -= dt) <= 0) { heimTurretDie(t); continue; }
+    // chọn mục tiêu gần nhất trong tầm
+    let tgt = t.tgt;
+    if (!tgt || tgt.dying || horizDist(tgt.pos, t.pos) > t.atkRange + tgt.def.r) {
+      tgt = null;
+      let bd = Infinity;
+      for (const e of enemies) {
+        if (e.dying) continue;
+        const d = horizDist(e.pos, t.pos);
+        if (d < t.atkRange + e.def.r && d < bd) { bd = d; tgt = e; }
+      }
+      t.tgt = tgt;
+    }
+    if (tgt) {
+      const yaw = Math.atan2(tgt.pos.x - t.pos.x, tgt.pos.z - t.pos.z);
+      t.obj.rotation.y = lerpAngle(t.obj.rotation.y, yaw, 1 - Math.exp(-9 * dt));
+      // tụ lực: đếm ngược khi có mục tiêu, đầy thì phát kế tiếp là tia xuyên ×2
+      t.chg -= dt;
+      if (t.chg < 1.1 && t.chg > 0) {
+        const from = heimMuzzleWorld(t);
+        const k = 1 - t.chg / 1.1;
+        if (Math.random() < dt * (12 + k * 18)) glow(from, t.color, 0.28 + k * 0.5, 0.18);
+      }
+      if (t.chg < 0.7 && t.chg + dt >= 0.7) sfx('charge', { pos: t.pos.clone(), vol: 0.35, minGap: 0.25 });
+      const charged = t.chg <= 0;
+      if ((t.atkT -= dt) <= 0 || charged) {
+        t.atkT = t.atkCd;
+        if (charged) {
+          t.chg = t.chgMax;
+          heimChargeShot(t);
+        } else {
+          const from = heimMuzzleWorld(t);
+          spawnProj({
+            owner: t.local ? 'player' : 'remote', kind: 'hbolt', pos: from, dir: new THREE.Vector3(0, 0, 1),
+            speed: 40, radius: 0.28, dmg: t.local ? t.dmg : 0, color: t.color, range: 42, homing: tgt, label: 'TRỤ ',
+          });
+          flash(from, t.color, 0.5);
+          sfx('turretShot', { pos: t.pos.clone(), vol: 0.4, minGap: 0.05 });
+        }
+        const a = t.acts.Attack1;
+        if (a) {
+          a.reset().setLoop(THREE.LoopOnce, 1);
+          a.clampWhenFinished = true;
+          a.play();
+          if (t.acts.Idle1) a.crossFadeFrom(t.acts.Idle1, 0.1, false);
+          t.atkBack = Math.min(0.7, t.atkCd * 0.8);
+        }
+      }
+    } else {
+      // không có mục tiêu: nạp lại dần
+      t.chg = Math.min(t.chgMax, t.chg + dt);
+    }
+    if (t.atkBack > 0 && (t.atkBack -= dt) <= 0) {
+      t.acts.Attack1?.stop();
+      t.acts.Idle1?.reset().play();
+    }
+  }
+}
+
 // hook riêng từng tướng (đánh thường cận chiến, hạ quái, HUD)
 const HOOKS = {
   galio: {
@@ -3418,6 +3778,14 @@ const HOOKS = {
       if (pr.kind === 'blind') { e.blindT = CFG.q.blind; dmgNumber(e.pos.clone().setY(e.pos.y + e.def.h + 1.4), 'MÙ', '#d7ff4a', 20); }
     },
   },
+  heimerdinger: {
+    active: () => ({ r: heimTurrets.some((t) => t.local && t.apex && !t.dead) }),
+    passive: () => {
+      const q = heimTurrets.filter((t) => t.local && !t.apex && !t.dead).length;
+      const r = heimTurrets.filter((t) => t.local && t.apex && !t.dead).length;
+      return `Trụ ${q}/${CFG.q.max}${r ? '  ·  Turret tối thượng' : ''}`;
+    },
+  },
 };
 const atkRate = () => (P.hasteT > 0 ? CFG.q.rateMult || 1 : 1) * (P.atkBuffT > 0 ? CFG.jump.bonusRate || 1 : 1)
   * (1 + pct('as') + dynStat('as') / 100); // tốc đánh từ cấp / trang bị / lõi
@@ -3426,6 +3794,7 @@ const SKILLS = {
   tristana: { q: triQ, e: triE, jump: triJump, r: triR },
   yasuo: { q: yasQ, e: yasWall, jump: yasDash, r: yasR },
   teemo: { q: teeQ, e: teeE, jump: teeStealth, r: teeR },
+  heimerdinger: { q: heimQ, e: heimE, jump: heimJump, r: heimR },
   masteryi: { q: yiQ, e: yiE, jump: yiMeditate, r: yiR },
   ambessa: { q: ambQ, e: ambE, jump: ambW, r: ambR },
   galio: { q: galQ, e: galW, jump: galE, r: galR },
@@ -11109,6 +11478,8 @@ function netConnect(name) {
     NET.ws = null; NET.on = false; NET.id = null; NET.host = null;
     adoptGhosts(); // chơi tiếp một mình với quái đang có
     for (const id of [...NET.remotes.keys()]) removeAvatar(id);
+    clearHeimTurrets(null, true); // trụ tối thượng của người khác (kể cả người chưa có avatar)
+    clearRemoteShrooms();
     NET.players.clear();
     if (NET.leaving) { NET.leaving = false; mpNote(''); }
     else {
@@ -11272,6 +11643,8 @@ function makeAvatar(id, champ) {
   return av;
 }
 function removeAvatar(id) {
+  clearRemoteShrooms(id);
+  clearHeimTurrets(id); // trụ Heimerdinger của người rời phòng (kể cả khi chưa có avatar)
   const av = NET.remotes.get(id);
   if (!av) return;
   NET.remotes.delete(id);
@@ -11279,7 +11652,6 @@ function removeAvatar(id) {
   scene.remove(av.obj);
   if (av.bubble) { scene.remove(av.bubble); av.bubble.material.dispose(); }
   removeRing(id);
-  clearRemoteShrooms(id);
   av.lbl.material.dispose();
   av.lblTex.dispose();
 }
@@ -11512,7 +11884,7 @@ function updateReviveTip() {
 // sự kiện từ người khác (giai đoạn 1: chỉ hình ảnh, không gây sát thương)
 function netEvent(m) {
   if (m.k === 'fx') return netFxIn(m);
-  if (m.k === 'wall' || m.k === 'shroom' || m.k === 'shroomx') return netSkillEvent(m);
+  if (m.k === 'wall' || m.k === 'shroom' || m.k === 'shroomx' || m.k === 'heimt' || m.k === 'heimtx') return netSkillEvent(m);
   if (m.k[0] === 'e' || m.k === 'wave') return netEnemyEvent(m);
   if (m.k[0] === 'v') return voidNetEvent(m); // Hư Không
   const av = NET.remotes.get(m.f);
@@ -11963,6 +12335,17 @@ function netSkillEvent(m) {
       if (s) { scene.remove(s.obj); RSHROOMS.delete(m.f + ':' + m.id); }
       break;
     }
+    case 'heimt': {
+      if (!HEIM.base) break;
+      const pos = new THREE.Vector3(m.p[0], 0, m.p[1]);
+      makeHeimTurret(pos, !!m.a, false, m.id, m.f + ':' + m.id);
+      break;
+    }
+    case 'heimtx': {
+      const t = heimTurrets.find((o) => !o.local && o.owner === m.f + ':' + m.id);
+      if (t) heimTurretDie(t);
+      break;
+    }
   }
 }
 function updateRemoteShrooms(dt) {
@@ -12313,6 +12696,7 @@ function step(dt, force = false) {
     FX.rec = true; try { updatePlayer(dt); updateDown(dt); } finally { FX.rec = false; } mark('player');
     updateEnemies(dt); mark('enemies');
     updateProjectiles(dt); mark('proj');
+    updateHeimTurrets(dt);
     updateWalls(dt);
     updateQAura(dt);
     if (!NET.on || isHost()) updateWaves(dt); // chơi chung: chỉ chủ phòng ra quái
@@ -12432,7 +12816,7 @@ addEventListener('keydown', (e) => { if (e.code === 'F9') { e.preventDefault(); 
 if (new URLSearchParams(location.search).has('debug')) dbgToggle(true);
 
 window.GAME = {
-  get CHAMP() { return CHAMP; }, chooseChamp, P, sfxBuf, AC, master, ETYPES, makeEnemy, get zoom() { return zoom; }, get upper() { return upper; }, get lower() { return lower; }, AP, enemies, clips, CFG, ANIM, cam, keys,
+  get CHAMP() { return CHAMP; }, chooseChamp, P, sfxBuf, AC, master, ETYPES, makeEnemy, get zoom() { return zoom; }, get upper() { return upper; }, get lower() { return lower; }, AP, enemies, clips, CFG, ANIM, cam, keys, heimTurrets, HEIM, heimAim: heimPlacePoint,
   W, DIFF, PR, AUGS, ITEMS, pickAug, gainXp, buyItem, toggleShop, upgradeItem, buyAug, rerollAug, sellItem, get ST() { return ST; }, get MODAL() { return MODAL; },
   step: (n = 1, dt = 1 / 60) => { for (let i = 0; i < n; i++) step(dt, true); },
   key: (code) => { FX.rec = true; try { onKey(code); } finally { FX.rec = false; } }, orbit: (a) => { camOrbit = a; }, freeze: (on) => { freeze = on; },
