@@ -227,4 +227,5 @@ addEventListener('keydown', (e) => {
 selectChamp(selId);
 PV.wake();
 if (wantParam && CHAMPS[wantParam]) { await loadChampion(wantParam); initProgress(); renderCards(); }
-if (sessionStorage.getItem('lolpve.net')) netConnect(sessionStorage.getItem('lolpve.net')); // đổi tướng xong tự vào lại phòng
+// đổi tướng xong tự vào lại phòng cũ (server nhận lại token trong 10s giữ chỗ)
+if (sessionStorage.getItem('lolpve.net')) netConnect(sessionStorage.getItem('lolpve.net'), { room: sessionStorage.getItem('lolpve.room') || '' });

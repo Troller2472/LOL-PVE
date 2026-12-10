@@ -1,5 +1,6 @@
 // Static server tối giản (không cần cài gì). Chạy: node server.js  ->  http://localhost:5173
-// Có thêm phòng chơi chung qua WebSocket ở /ws (tự cài, không cần npm). Mỗi server = 1 phòng, tối đa 8 người.
+// Có thêm phòng chơi chung qua WebSocket ở /ws (tự cài, không cần npm). Nhiều phòng (mã 4 ký tự), mỗi phòng tối đa 8 người.
+// GET /rooms -> danh sách phòng đang mở (JSON).
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -55,6 +56,10 @@ const server = http.createServer((req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405);
     return res.end();
+  }
+  if (req.url.split('?')[0] === '/rooms') {
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify(roomList()));
   }
   let p;
   try { p = decodeURIComponent(req.url.split('?')[0]); } catch { res.writeHead(400); return res.end(); }
@@ -115,30 +120,54 @@ function wsParse(buf, onFrame) {
 }
 
 // =====================================================================
-//  PHÒNG: 1 phòng / server. Chủ phòng = người vào sớm nhất; rời thì chuyển cho người kế tiếp.
+//  PHÒNG: nhiều phòng / server, mỗi phòng có mã 4 ký tự (rooms: mã -> phòng). Phòng trống thì xoá.
+//  Chủ phòng = người vào sớm nhất; rời thì chuyển cho người kế tiếp.
 //  Khi tải lại trang (đổi tướng), client gửi lại token cũ: giữ chỗ 10s để không mất quyền chủ phòng.
 //  Tin nhắn JSON { t: ... }:
-//   client -> server: hello{name,champ,token} · bye · st{...} (trạng thái ~20Hz) · ev{...} (sự kiện) · map{id} (chủ phòng) · info{champ,name}
-//   server -> client: welcome{id,host,map,players} · join{p} · leave{id} · host{id} · map{id} · info{id,...} · full
-//   st / ev được chuyển tiếp nguyên văn cho người khác kèm f = id người gửi
+//   client -> server: hello{name,champ,token,room?,create?,rname?} · bye · st{...} (trạng thái ~20Hz) · ev{...} (sự kiện) · map{id} (chủ phòng) · info{champ,name}
+//     hello: create = tạo phòng mới (tên rname) · room = mã phòng muốn vào · không có cả hai = vào nhanh phòng còn chỗ (không có thì tạo)
+//   server -> client: welcome{id,host,map,players,room,rname} · join{p} · leave{id} · host{id} · map{id} · info{id,...} · full · noroom
+//   st / ev được chuyển tiếp nguyên văn cho người khác (cùng phòng) kèm f = id người gửi
 // =====================================================================
-const MAX_PLAYERS = 8, GRACE_MS = 10000;
-const room = { players: new Map(), host: null, map: 'meadow', seq: 0 };
+const MAX_PLAYERS = 8, GRACE_MS = 10000, MAX_ROOMS = 60;
+const rooms = new Map();
+const CODE_CH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // bỏ I/O/0/1 cho dễ đọc
+function newRoom(rname) {
+  let code;
+  do { code = Array.from({ length: 4 }, () => CODE_CH[crypto.randomInt(CODE_CH.length)]).join(''); } while (rooms.has(code));
+  const room = { code, rname: rname || 'Phòng ' + code, players: new Map(), host: null, map: 'valley', seq: 0, created: Date.now() };
+  rooms.set(code, room);
+  console.log(`[phòng ${code}] tạo (${rooms.size} phòng)`);
+  return room;
+}
+const online = (room) => [...room.players.values()].filter((p) => p.sock);
+function roomList() {
+  return [...rooms.values()].map((r) => ({
+    code: r.code, name: r.rname, n: r.players.size, max: MAX_PLAYERS,
+    host: r.players.get(r.host)?.name || '', map: r.map,
+  })).sort((x, y) => y.n - x.n);
+}
 const pub = (p) => ({ id: p.id, name: p.name, champ: p.champ, joined: p.joined });
-function broadcast(obj, except) {
+function broadcast(room, obj, except) {
   const s = typeof obj === 'string' ? obj : JSON.stringify(obj);
   for (const p of room.players.values()) if (p.sock && p !== except) wsSend(p.sock, s);
 }
-function pickHost() {
-  const alive = [...room.players.values()].filter((p) => p.sock).sort((a, b) => a.joined - b.joined);
+function pickHost(room) {
+  const alive = online(room).sort((a, b) => a.joined - b.joined);
   const h = alive[0]?.id ?? null;
-  if (h !== room.host) { room.host = h; if (h) broadcast({ t: 'host', id: h }); }
+  if (h !== room.host) { room.host = h; if (h) broadcast(room, { t: 'host', id: h }); }
 }
 function dropPlayer(p) {
+  const room = p.room;
   room.players.delete(p.id);
-  broadcast({ t: 'leave', id: p.id });
-  if (room.host === p.id) pickHost();
-  console.log(`[phòng] ${p.name} rời (${room.players.size}/${MAX_PLAYERS})`);
+  broadcast(room, { t: 'leave', id: p.id });
+  if (room.host === p.id) pickHost(room);
+  console.log(`[phòng ${room.code}] ${p.name} rời (${room.players.size}/${MAX_PLAYERS})`);
+  if (!room.players.size) { rooms.delete(room.code); console.log(`[phòng ${room.code}] xoá (${rooms.size} phòng)`); }
+}
+function findToken(token) {
+  for (const r of rooms.values()) for (const p of r.players.values()) if (p.token === token) return p;
+  return null;
 }
 const clean = (s, n) => String(s ?? '').replace(/[<>&"'`]/g, '').trim().slice(0, n);
 
@@ -156,43 +185,63 @@ server.on('upgrade', (req, sock) => {
     if (!me) {
       if (m.t !== 'hello') return;
       const token = clean(m.token, 40) || crypto.randomUUID();
-      const old = [...room.players.values()].find((p) => p.token === token);
-      if (old) { // vào lại trong thời gian giữ chỗ
+      const want = clean(m.room, 8).toUpperCase();
+      let old = findToken(token);
+      // vào lại trong thời gian giữ chỗ — chỉ khi không đòi tạo phòng mới / vào phòng khác
+      if (old && (m.create || (want && want !== old.room.code))) {
+        clearTimeout(old.dropT);
+        if (old.sock) { old.sock.destroy(); old.sock = null; }
+        dropPlayer(old);
+        old = null;
+      }
+      let room;
+      if (old) {
         clearTimeout(old.dropT);
         old.sock?.destroy();
         me = old;
+        room = me.room;
       } else {
+        if (m.create) {
+          if (rooms.size >= MAX_ROOMS) { wsSend(sock, JSON.stringify({ t: 'noroom', why: 'many' })); return sock.end(); }
+          room = newRoom(clean(m.rname, 24));
+        } else if (want) {
+          room = rooms.get(want);
+          if (!room) { wsSend(sock, JSON.stringify({ t: 'noroom', room: want })); return sock.end(); }
+        } else {
+          room = [...rooms.values()].filter((r) => r.players.size < MAX_PLAYERS).sort((x, y) => y.players.size - x.players.size)[0] || newRoom('');
+        }
         if (room.players.size >= MAX_PLAYERS) { wsSend(sock, JSON.stringify({ t: 'full' })); return sock.end(); }
-        me = { id: 'p' + ++room.seq, token, joined: Date.now() };
+        me = { id: 'p' + ++room.seq, token, joined: Date.now(), room };
         room.players.set(me.id, me);
       }
       me.sock = sock;
       me.name = clean(m.name, 16) || 'Người chơi ' + me.id.slice(1);
       me.champ = clean(m.champ, 20);
       if (!room.host) room.host = me.id;
-      wsSend(sock, JSON.stringify({ t: 'welcome', id: me.id, token, host: room.host, map: room.map, players: [...room.players.values()].filter((p) => p.sock).map(pub) }));
-      broadcast({ t: old ? 'info' : 'join', p: pub(me), ...pub(me) }, me);
-      console.log(`[phòng] ${me.name} ${old ? 'vào lại' : 'vào'} (${room.players.size}/${MAX_PLAYERS})`);
+      wsSend(sock, JSON.stringify({ t: 'welcome', id: me.id, token, host: room.host, map: room.map, room: room.code, rname: room.rname, players: online(room).map(pub) }));
+      broadcast(room, { t: old ? 'info' : 'join', p: pub(me), ...pub(me) }, me);
+      console.log(`[phòng ${room.code}] ${me.name} ${old ? 'vào lại' : 'vào'} (${room.players.size}/${MAX_PLAYERS})`);
       return;
     }
+    const room = me.room;
     switch (m.t) {
       case 'st': case 'ev': {
         m.f = me.id;
         const to = m.to && room.players.get(m.to); // gửi riêng 1 người (vd đòn đánh quái -> chủ phòng)
         if (to) { if (to.sock) wsSend(to.sock, JSON.stringify(m)); }
-        else broadcast(m, me);
+        else broadcast(room, m, me);
         break;
       }
       case 'info':
         if (m.name != null) me.name = clean(m.name, 16) || me.name;
         if (m.champ != null) me.champ = clean(m.champ, 20);
-        broadcast({ t: 'info', ...pub(me) });
+        broadcast(room, { t: 'info', ...pub(me) });
         wsSend(sock, JSON.stringify({ t: 'info', ...pub(me) }));
         break;
       case 'map':
         if (me.id !== room.host) return;
         room.map = clean(m.id, 20) || room.map;
-        broadcast({ t: 'map', id: room.map });
+        broadcast(room, { t: 'map', id: room.map });
         break;
       case 'bye': // bấm Rời phòng: rời ngay, không giữ chỗ
         me.sock = null;

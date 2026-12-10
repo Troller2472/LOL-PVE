@@ -212,9 +212,9 @@ Không cần sửa `index.html`: thẻ chọn tướng và nhãn ô skill tự s
 
 ## Chơi chung (đang làm theo giai đoạn)
 
-- Mỗi `server.js` = 1 phòng, tối đa 8. Chủ phòng = người vào sớm nhất; rời phòng thì chuyển cho người kế tiếp. Chỉ chủ phòng đổi map.
+- `server.js` chứa **nhiều phòng** (`rooms`: mã 4 ký tự -> phòng, tối đa `MAX_ROOMS`), mỗi phòng tối đa 8. Phòng trống tự xoá. Sảnh: Tạo phòng (`hello.create`), nhập mã / bấm phòng trong danh sách (`hello.room`, danh sách lấy từ `GET /rooms` mỗi 3s), Vào nhanh (không mã = phòng đông nhất còn chỗ). Mã không tồn tại -> `noroom`. Link mời = `?room=MÃ` (tự điền ô mã, nút Copy link). Mọi tin nhắn chỉ chuyển trong cùng phòng (`me.room`). Chủ phòng = người vào sớm nhất; rời phòng thì chuyển cho người kế tiếp. Chỉ chủ phòng đổi map.
 - Mỗi máy tự mô phỏng tướng của mình, gửi `st` (vị trí, hướng, tên clip + thời điểm của 2 lớp anim, xoay thân trên, máu). Server chỉ chuyển tiếp `st` / `ev` kèm `f` = id người gửi.
-- Đổi tướng = tải lại trang: `sessionStorage` giữ `lolpve.net` (tên) + `lolpve.token`, server giữ chỗ 10s nên vào lại không mất quyền chủ phòng. Bấm Rời phòng gửi `bye` để rời ngay.
+- Đổi tướng = tải lại trang: `sessionStorage` giữ `lolpve.net` (tên) + `lolpve.token` + `lolpve.room` (mã phòng), server giữ chỗ 10s nên vào lại không mất quyền chủ phòng. Bấm Rời phòng gửi `bye` để rời ngay.
 - Giai đoạn 1 (xong): sảnh, map, thấy nhau đi lại / ngắm / đánh thường.
 - Giai đoạn 2 (xong): quái + đợt chạy ở **chủ phòng** (`updateWaves`, AI trong `updateEnemies`). Máy khác giữ **bản sao** (`e.ghost`): không chạy AI, vị trí nội suy từ `es` (`ghostMove`), máu = min(máy mình, chủ phòng).
   - Quái nhắm người gần nhất: `targetList` / `nearestTarget` (cả avatar người khác, bỏ qua người chết / tàng hình `st.sl`). Mục tiêu lưu ở `e.tgt` — skill quái dùng `e.tgt`, **không dùng `P.pos`**.

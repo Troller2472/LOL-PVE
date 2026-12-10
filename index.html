@@ -81,7 +81,19 @@
   /* ---- Chơi chung (sảnh) ---- */
   #mpBox { display: flex; flex-direction: column; gap: 7px; padding-top: 8px; border-top: 1px solid #ffffff1a; font-size: 13px; }
   #mpCount { letter-spacing: 1px; color: #7cf; margin-left: 4px; }
-  #mpJoin { display: flex; gap: 6px; }
+  #mpJoin { display: flex; flex-direction: column; gap: 6px; }
+  .mprow2 { display: flex; gap: 6px; align-items: center; }
+  .mprow2 > .mpb { flex: 1; }
+  #mpCodeIn { flex: 1; min-width: 0; padding: 6px 8px; border-radius: 6px; border: 1px solid #c9a14a66; background: #0b1020; color: #fff; font: inherit; letter-spacing: 3px; text-transform: uppercase; }
+  #mpRooms { display: flex; flex-direction: column; gap: 3px; max-height: 132px; overflow-y: auto; }
+  .mpr { cursor: pointer; }
+  .mpr:hover { background: #c9a14a2e; }
+  .mpr.full { opacity: .45; cursor: default; }
+  .mpEmpty { opacity: .55; font-size: 12px; padding: 2px 2px; }
+  .mpHead { justify-content: space-between; }
+  .mpHead > .mpb { flex: none; }
+  #mpCode { color: #ffd479; letter-spacing: 3px; font-size: 15px; }
+  #mpRName { opacity: .7; font-size: 12px; margin: -2px 0 2px; }
   #mpName { flex: 1; min-width: 0; padding: 6px 8px; border-radius: 6px; border: 1px solid #c9a14a66; background: #0b1020; color: #fff; font: inherit; }
   .mpb { flex: none; padding: 6px 10px; border-radius: 6px; background: #c9a14a; color: #1a1a1a; font-weight: 800; cursor: pointer; text-align: center; }
   .mpb:hover { filter: brightness(1.12); }
@@ -320,8 +332,17 @@
     <div id="champCards"></div>
     <div id="mpBox">
       <div class="selTitle">CHƠI CHUNG <span id="mpCount"></span></div>
-      <div id="mpJoin"><input id="mpName" maxlength="16" placeholder="Tên của bạn" autocomplete="off"><div id="mpBtn" class="mpb">Vào phòng</div></div>
-      <div id="mpRoom" class="hidden"><div id="mpList"></div><div id="mpLeave" class="mpb alt">Rời phòng</div></div>
+      <div id="mpJoin">
+        <input id="mpName" maxlength="16" placeholder="Tên của bạn" autocomplete="off">
+        <div class="mprow2"><div id="mpCreate" class="mpb">Tạo phòng</div><div id="mpQuick" class="mpb alt" title="Vào phòng đông nhất còn chỗ">Vào nhanh</div></div>
+        <div class="mprow2"><input id="mpCodeIn" maxlength="4" placeholder="Mã phòng" autocomplete="off" spellcheck="false"><div id="mpBtn" class="mpb">Vào</div></div>
+        <div id="mpRooms"></div>
+      </div>
+      <div id="mpRoom" class="hidden">
+        <div class="mprow2 mpHead"><span>Phòng <b id="mpCode"></b></span><div id="mpCopy" class="mpb alt" title="Copy link mời bạn">Copy link</div></div>
+        <div id="mpRName"></div>
+        <div id="mpList"></div><div id="mpLeave" class="mpb alt">Rời phòng</div>
+      </div>
       <div class="mprow"><span>Map</span><select id="mapSel"></select></div>
       <div id="mpNote"></div>
     </div>

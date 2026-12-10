@@ -3460,7 +3460,10 @@ function makeHeimTurret(pos, apex, local, id, owner = null) {
     acts.Spawn.play();
     if (acts.Idle1) acts.Spawn.crossFadeTo(acts.Idle1, Math.min(0.6, acts.Spawn.getClip().duration), false);
   } else acts.Idle1?.reset().play();
-  const C = apex ? CFG.r : CFG.q;
+  const C0 = apex ? CFG.r : CFG.q;
+  const C = (local || CHAMP?.id === 'heimerdinger') ? C0 : (apex
+    ? { life: 28, hp: 700, rate: 0.4, atkRange: 12, damage: 55, color: 0xffb347, charge: 3.5, chargeMult: 2, chargeRange: 50 }
+    : { life: Infinity, hp: 320, rate: 1.0, atkRange: 11, damage: 26, color: 0x7fe3ff, charge: 4.5, chargeMult: 2, chargeRange: 44 });
   const t = {
     id, owner, local, apex, obj, pos: obj.position, mixer, acts, ring,
     life: apex ? (C.life ?? 28) : Infinity, // Q: không hết hạn theo thời gian, chỉ mất khi bị phá
@@ -11519,14 +11522,15 @@ $('start').classList.remove('hidden');
 //  Người khác = avatar (NET.remotes): model clone riêng, anim 2 lớp theo tên clip + thời điểm nhận được,
 //  vị trí nội suy trễ NET_DELAY giây. Đổi tướng = tải lại trang: sessionStorage 'lolpve.net' giữ tên để tự vào lại.
 // =====================================================================
-const NET = { ws: null, on: false, id: null, host: null, token: sessionStorage.getItem('lolpve.token') || '', name: '', players: new Map(), remotes: new Map(), sendAcc: 0, leaving: false, closeMsg: '' };
+const NET = { ws: null, on: false, id: null, host: null, token: sessionStorage.getItem('lolpve.token') || '', name: '', room: '', rname: '', players: new Map(), remotes: new Map(), sendAcc: 0, leaving: false, closeMsg: '' };
 const NET_HZ = 20, NET_DELAY = 0.1;
 const r2 = (v) => Math.round(v * 100) / 100;
 const isHost = () => NET.on && NET.id === NET.host;
 
 function netSend(o) { if (NET.ws?.readyState === 1) NET.ws.send(JSON.stringify(o)); }
 function netEv(o) { if (NET.on) netSend({ t: 'ev', ...o }); }
-function netConnect(name) {
+// opt: { create: true, rname } = tạo phòng mới · { room: 'ABCD' } = vào phòng theo mã · {} = vào nhanh phòng còn chỗ
+function netConnect(name, opt = {}) {
   if (NET.ws) return;
   NET.name = name;
   NET.closeMsg = '';
@@ -11534,11 +11538,11 @@ function netConnect(name) {
   NET.ws = ws;
   mpNote('Đang kết nối…');
   renderLobby();
-  ws.onopen = () => netSend({ t: 'hello', name, champ: CHAMP?.id || selId, token: NET.token });
+  ws.onopen = () => netSend({ t: 'hello', name, champ: CHAMP?.id || selId, token: NET.token, room: opt.room || '', create: !!opt.create, rname: opt.rname || '' });
   ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } netMsg(m); };
   ws.onclose = () => {
     const was = NET.on;
-    NET.ws = null; NET.on = false; NET.id = null; NET.host = null;
+    NET.ws = null; NET.on = false; NET.id = null; NET.host = null; NET.room = ''; NET.rname = '';
     adoptGhosts(); // chơi tiếp một mình với quái đang có
     for (const id of [...NET.remotes.keys()]) removeAvatar(id);
     clearHeimTurrets(null, true); // trụ tối thượng của người khác (kể cả người chưa có avatar)
@@ -11552,7 +11556,7 @@ function netConnect(name) {
     renderLobby();
   };
 }
-function netLeave() { NET.leaving = true; sessionStorage.removeItem('lolpve.net'); netSend({ t: 'bye' }); NET.ws?.close(); }
+function netLeave() { NET.leaving = true; sessionStorage.removeItem('lolpve.net'); sessionStorage.removeItem('lolpve.room'); netSend({ t: 'bye' }); NET.ws?.close(); }
 // đứng thành vòng quanh tâm map theo thứ tự vào phòng
 function placeAtSpawn() {
   const ids = [...NET.players.values()].sort((a, b) => a.joined - b.joined).map((p) => p.id);
@@ -11566,6 +11570,10 @@ function netMsg(m) {
       NET.on = true; NET.id = m.id; NET.host = m.host; NET.token = m.token;
       sessionStorage.setItem('lolpve.token', m.token);
       sessionStorage.setItem('lolpve.net', NET.name);
+      NET.room = m.room || ''; NET.rname = m.rname || '';
+      sessionStorage.setItem('lolpve.room', NET.room);
+      // mã phòng lên thanh địa chỉ để copy link mời bạn
+      try { const u = new URL(location.href); u.searchParams.set('room', NET.room); history.replaceState(null, '', u); } catch {}
       NET.players.clear();
       for (const p of m.players) NET.players.set(p.id, p);
       // người đầu tiên vào phòng: lấy map đang chọn ở máy mình
@@ -11575,10 +11583,14 @@ function netMsg(m) {
       if (!isHost()) { clearEnemies(); ROSTER.clear(); }
       mpNote('');
       renderLobby();
-      banner('Đã vào phòng chơi chung', 2);
+      banner(`Đã vào phòng ${NET.room}`, 2);
       break;
     }
-    case 'full': NET.closeMsg = 'Phòng đã đủ 8 người.'; break;
+    case 'full': NET.closeMsg = 'Phòng đã đủ 8 người.'; sessionStorage.removeItem('lolpve.room'); break;
+    case 'noroom':
+      NET.closeMsg = m.why === 'many' ? 'Server đã quá nhiều phòng, thử lại sau.' : `Không có phòng ${m.room || ''} (có thể đã đóng).`;
+      sessionStorage.removeItem('lolpve.room');
+      break;
     case 'join': NET.players.set(m.p.id, m.p); renderLobby(); banner(`${m.p.name} vào phòng`); break;
     case 'info': {
       const p = NET.players.get(m.id);
@@ -12468,9 +12480,12 @@ function renderLobby() {
   const connecting = !!NET.ws && !NET.on;
   $('mpJoin').classList.toggle('hidden', NET.on);
   $('mpRoom').classList.toggle('hidden', !NET.on);
-  $('mpBtn').textContent = connecting ? 'Đang vào…' : 'Vào phòng';
-  $('mpBtn').classList.toggle('busy', connecting);
+  for (const id of ['mpCreate', 'mpBtn', 'mpQuick']) $(id).classList.toggle('busy', connecting);
+  $('mpBtn').textContent = connecting ? 'Đang vào…' : 'Vào';
   $('mpCount').textContent = NET.on ? `${NET.players.size}/8` : '';
+  $('mpCode').textContent = NET.on ? NET.room : '';
+  $('mpRName').textContent = NET.on ? NET.rname : '';
+  renderRooms();
   const list = $('mpList');
   list.innerHTML = '';
   for (const p of [...NET.players.values()].sort((a, b) => a.joined - b.joined)) {
@@ -12490,14 +12505,62 @@ function renderLobby() {
   sel.disabled = NET.on && !isHost();
   sel.title = sel.disabled ? 'Chỉ chủ phòng đổi được map' : '';
 }
-$('mpName').value = localStorage.getItem('lolpve.name') || '';
-$('mpBtn').onclick = () => {
+// danh sách phòng đang mở (GET /rooms), tự làm mới khi đang ở màn chọn tướng và chưa vào phòng
+const ROOMS = { list: [], t: 0, busy: false };
+async function fetchRooms(force) {
+  if (ROOMS.busy || NET.on || (!force && Date.now() - ROOMS.t < 3000)) return;
+  if (started || $('start').classList.contains('hidden')) return;
+  ROOMS.busy = true;
+  try { const r = await fetch('rooms', { cache: 'no-store' }); if (r.ok) ROOMS.list = await r.json(); } catch {}
+  ROOMS.busy = false; ROOMS.t = Date.now();
+  renderRooms();
+}
+function renderRooms() {
+  const box = $('mpRooms');
+  box.classList.toggle('hidden', NET.on);
+  if (NET.on) return;
+  box.innerHTML = '';
+  if (!ROOMS.list.length) { const e = document.createElement('div'); e.className = 'mpEmpty'; e.textContent = 'Chưa có phòng nào — tạo phòng mới nhé.'; box.appendChild(e); return; }
+  for (const r of ROOMS.list) {
+    const row = document.createElement('div');
+    row.className = 'mpp mpr' + (r.n >= r.max ? ' full' : '');
+    const nm = document.createElement('b');
+    nm.textContent = r.name;
+    const info = document.createElement('span');
+    info.textContent = `${r.code} · ${r.n}/${r.max}`;
+    row.title = r.host ? 'Chủ phòng: ' + r.host : '';
+    row.append(nm, info);
+    if (r.n < r.max) row.onclick = () => mpGo({ room: r.code });
+    box.appendChild(row);
+  }
+}
+setInterval(fetchRooms, 1000);
+function mpGo(opt) {
   if (NET.ws) return;
   const name = $('mpName').value.trim().slice(0, 16) || 'Người chơi';
   localStorage.setItem('lolpve.name', name);
-  netConnect(name);
+  netConnect(name, opt);
+}
+$('mpName').value = localStorage.getItem('lolpve.name') || '';
+{ const q = new URLSearchParams(location.search).get('room'); if (q) $('mpCodeIn').value = q.toUpperCase().slice(0, 4); }
+$('mpCreate').onclick = () => {
+  const nm = $('mpName').value.trim().slice(0, 16);
+  mpGo({ create: true, rname: nm ? 'Phòng của ' + nm : '' });
 };
-$('mpName').addEventListener('keydown', (e) => { if (e.code === 'Enter' || e.code === 'NumpadEnter') $('mpBtn').onclick(); });
+$('mpBtn').onclick = () => {
+  const code = $('mpCodeIn').value.trim().toUpperCase();
+  if (!code) { mpNote('Nhập mã phòng (4 ký tự) hoặc chọn phòng trong danh sách.'); return; }
+  mpGo({ room: code });
+};
+$('mpQuick').onclick = () => mpGo({});
+$('mpCodeIn').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4); });
+$('mpCodeIn').addEventListener('keydown', (e) => { if (e.code === 'Enter' || e.code === 'NumpadEnter') $('mpBtn').onclick(); });
+$('mpName').addEventListener('keydown', (e) => { if (e.code === 'Enter' || e.code === 'NumpadEnter') $('mpCreate').onclick(); });
+$('mpCopy').onclick = async () => {
+  const u = new URL(location.href); u.search = ''; u.searchParams.set('room', NET.room);
+  try { await navigator.clipboard.writeText(u.href); mpNote('Đã copy link mời: ' + u.href); }
+  catch { mpNote('Link mời: ' + u.href); }
+};
 $('mpLeave').onclick = () => netLeave();
 $('mapSel').onchange = (e) => {
   const id = e.target.value;
@@ -12752,7 +12815,8 @@ addEventListener('keydown', (e) => {
 selectChamp(selId);
 PV.wake();
 if (wantParam && CHAMPS[wantParam]) { await loadChampion(wantParam); initProgress(); renderCards(); }
-if (sessionStorage.getItem('lolpve.net')) netConnect(sessionStorage.getItem('lolpve.net')); // đổi tướng xong tự vào lại phòng
+// đổi tướng xong tự vào lại phòng cũ (server nhận lại token trong 10s giữ chỗ)
+if (sessionStorage.getItem('lolpve.net')) netConnect(sessionStorage.getItem('lolpve.net'), { room: sessionStorage.getItem('lolpve.room') || '' });
 
 const clock = new THREE.Clock();
 // đo thời gian từng phần của 1 frame (debug: GAME.perf.on = true, xem GAME.perf.t = ms cộng dồn)
