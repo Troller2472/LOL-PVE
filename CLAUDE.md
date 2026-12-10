@@ -3,11 +3,14 @@
 Người dùng nói tiếng Việt: trả lời tiếng Việt, comment trong code tiếng Việt.
 
 - Chạy: `node server.js` → http://localhost:5173. Trong app thì dùng preview `game` ở `.claude/launch.json`. Nếu cổng 5173 đang bận thì app tự đổi sang 5174.
-- Không cần build. Three.js 0.170 lấy qua importmap (unpkg) trong `index.html`. Toàn bộ game nằm trong `game.js`.
+- Three.js 0.170 lấy qua importmap (unpkg) trong `index.html`. Runtime vẫn nạp `game.js` (root).
+- **Mã nguồn đã tách** trong `src/` theo mô hình game (xem `src/README.md` + `src/manifest.json`). `game.js` = file build tự sinh.
+  - Sửa code: sửa trong `src/*` rồi chạy `node tools/build-game.js`.
+  - Không sửa tay `game.js`. `game.monolith.backup.js` = bản gốc 1 cục (tham chiếu).
 - Model tướng do người dùng tự tải (file `.glb` trong `~/Downloads`), mỗi tướng **dùng animation có sẵn trong model của chính nó**.
 - `server.js` có thêm endpoint dev `POST /__save?path=assets/sfx/<id>/<file>.ogg` để trình duyệt ghi file âm thanh về đĩa.
-- **Có thể có session Claude khác cùng sửa `game.js`.**
-  - Trước khi sửa, đọc lại phần liên quan; không ghi đè cả file bằng bản cũ.
+- **Có thể có session Claude khác cùng sửa.**
+  - Trước khi sửa, đọc lại phần liên quan trong `src/`; không ghi đè cả file bằng bản cũ.
   - Nếu file trong `assets/` bỗng biến mất, hỏi người dùng trước.
 
 ## Cấu trúc game.js (tìm theo tên, số dòng hay đổi)

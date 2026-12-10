@@ -1,0 +1,13 @@
+{
+  "name": "lolpve",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Game bắn góc nhìn thứ 3 PvE dùng model League of Legends",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
